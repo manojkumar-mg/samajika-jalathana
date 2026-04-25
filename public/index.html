@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ConnectSafe — Secure Social</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body class="auth-page">
+  <div class="auth-container">
+    <div class="auth-brand">
+      <div class="brand-icon">⬡</div>
+      <h1>ConnectSafe</h1>
+      <p>Social media built with your privacy first.</p>
+    </div>
+
+    <div class="auth-tabs">
+      <button class="tab-btn active" onclick="showTab('login')">Login</button>
+      <button class="tab-btn" onclick="showTab('register')">Register</button>
+    </div>
+
+    <form id="loginForm" class="auth-form">
+      <div class="field-group">
+        <label for="loginEmail">Email</label>
+        <input type="email" id="loginEmail" placeholder="you@email.com" required autocomplete="email" />
+      </div>
+      <div class="field-group">
+        <label for="loginPassword">Password</label>
+        <input type="password" id="loginPassword" placeholder="••••••••" required autocomplete="current-password" />
+      </div>
+      <div id="loginError" class="error-msg"></div>
+      <button type="submit" class="btn-primary">Login</button>
+    </form>
+
+    <form id="registerForm" class="auth-form hidden">
+      <div class="field-group">
+        <label for="regUsername">Username</label>
+        <input type="text" id="regUsername" placeholder="cooluser123" required autocomplete="username" />
+        <small>3–20 chars, letters/numbers/underscores only</small>
+      </div>
+      <div class="field-group">
+        <label for="regEmail">Email</label>
+        <input type="email" id="regEmail" placeholder="you@email.com" required autocomplete="email" />
+      </div>
+      <div class="field-group">
+        <label for="regPassword">Password</label>
+        <input type="password" id="regPassword" placeholder="Min 8 chars, 1 upper, 1 number, 1 symbol" required autocomplete="new-password" />
+        <div class="password-strength" id="strengthBar"></div>
+      </div>
+      <div id="registerError" class="error-msg"></div>
+      <div id="registerSuccess" class="success-msg"></div>
+      <button type="submit" class="btn-primary">Create Account</button>
+    </form>
+  </div>
+
+  <script>
+    function showTab(tab) {
+      document.getElementById('loginForm').classList.toggle('hidden', tab !== 'login');
+      document.getElementById('registerForm').classList.toggle('hidden', tab !== 'register');
+      document.querySelectorAll('.tab-btn').forEach((b, i) => {
+        b.classList.toggle('active', (i === 0 && tab === 'login') || (i === 1 && tab === 'register'));
+      });
+    }
+
+    document.getElementById('regPassword').addEventListener('input', function() {
+      const val = this.value;
+      let strength = 0;
+      if (val.length >= 8) strength++;
+      if (/[A-Z]/.test(val)) strength++;
+      if (/[0-9]/.test(val)) strength++;
+      if (/[!@#$%^&*]/.test(val)) strength++;
+      const bar = document.getElementById('strengthBar');
+      const colors = ['', '#e74c3c', '#e67e22', '#f1c40f', '#2ecc71'];
+      const labels = ['', 'Weak', 'Fair', 'Good', 'Strong'];
+      bar.style.width = (strength * 25) + '%';
+      bar.style.background = colors[strength];
+      bar.dataset.label = labels[strength];
+    });
+
+    document.getElementById('loginForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const errEl = document.getElementById('loginError');
+      errEl.textContent = '';
+      const btn = e.target.querySelector('button');
+      btn.disabled = true;
+      btn.textContent = 'Logging in...';
+      try {
+        const res = await fetch('/api/auth/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+          body: JSON.stringify({
+            email: document.getElementById('loginEmail').value,
+            password: document.getElementById('loginPassword').value,
+          })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Login failed');
+        window.location.href = '/feed.html';
+      } catch (err) {
+        errEl.textContent = err.message;
+        btn.disabled = false;
+        btn.textContent = 'Login';
+      }
+    });
+
+    document.getElementById('registerForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const errEl = document.getElementById('registerError');
+      const sucEl = document.getElementById('registerSuccess');
+      errEl.textContent = '';
+      sucEl.textContent = '';
+      const btn = e.target.querySelector('button');
+      btn.disabled = true;
+      btn.textContent = 'Creating account...';
+      try {
+        const res = await fetch('/api/auth/register', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            username: document.getElementById('regUsername').value,
+            email: document.getElementById('regEmail').value,
+            password: document.getElementById('regPassword').value,
+          })
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          const msg = data.errors ? data.errors.map(e => e.msg).join('. ') : data.error;
+          throw new Error(msg);
+        }
+        sucEl.textContent = 'Account created! You can now log in.';
+        showTab('login');
+      } catch (err) {
+        errEl.textContent = err.message;
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Create Account';
+      }
+    });
+  </script>
+</body>
+</html>

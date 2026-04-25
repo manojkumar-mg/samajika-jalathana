@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Feed — ConnectSafe</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body class="feed-page">
+
+  <nav class="navbar">
+    <div class="nav-brand">⬡ ConnectSafe</div>
+    <div class="nav-user">
+      <span id="navUsername"></span>
+      <button class="btn-logout" onclick="logout()">Logout</button>
+    </div>
+  </nav>
+
+  <div class="feed-layout">
+    <div class="composer card">
+      <textarea id="postContent" placeholder="What's on your mind?" maxlength="500"></textarea>
+      <div class="composer-footer">
+        <span id="charCount">500 left</span>
+        <button class="btn-primary" onclick="createPost()">Post</button>
+      </div>
+      <div id="postError" class="error-msg"></div>
+    </div>
+    <div id="feedContainer">
+      <div class="loading">Loading posts...</div>
+    </div>
+  </div>
+
+  <script>
+    let currentUser = null;
+
+    async function init() {
+      try {
+        const res = await fetch('/api/auth/me', { credentials: 'include' });
+        if (!res.ok) throw new Error('Not authenticated');
+        currentUser = await res.json();
+        document.getElementById('navUsername').textContent = '@' + currentUser.username;
+        loadFeed();
+      } catch {
+        window.location.href = '/index.html';
+      }
+    }
+
+    async function loadFeed() {
+      try {
+        const res = await fetch('/api/posts', { credentials: 'include' });
+        const posts = await res.json();
+        renderFeed(posts);
+      } catch {
+        document.getElementById('feedContainer').innerHTML = '<p class="error-msg">Failed to load posts.</p>';
+      }
+    }
+
+    function renderFeed(posts) {
+      const container = document.getElementById('feedContainer');
+      if (!posts.length) {
+        container.innerHTML = '<div class="empty-state">No posts yet. Be the first! 🎉</div>';
+        return;
+      }
+      container.innerHTML = posts.map(post => `
+        <div class="post card" id="post-${post.id}">
+          <div class="post-header">
+            <div class="post-avatar">${post.username[0].toUpperCase()}</div>
+            <div>
+              <strong>@${escapeHtml(post.username)}</strong>
+              <span class="post-time">${timeAgo(post.created_at)}</span>
+            </div>
+            ${post.username === currentUser.username
+              ? `<button class="btn-delete" onclick="deletePost('${post.id}')">✕</button>`
+              : ''}
+          </div>
+          <p class="post-content">${escapeHtml(post.content)}</p>
+          <div class="post-actions">
+            <button class="btn-like ${post.liked_by_me ? 'liked' : ''}" onclick="toggleLike('${post.id}', this)">
+              ♥ <span>${post.like_count}</span>
+            </button>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    async function createPost() {
+      const content = document.getElementById('postContent').value.trim();
+      const errEl = document.getElementById('postError');
+      errEl.textContent = '';
+      if (!content) return;
+      try {
+        const res = await fetch('/api/posts', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+          body: JSON.stringify({ content })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.errors?.[0]?.msg || data.error);
+        document.getElementById('postContent').value = '';
+        document.getElementById('charCount').textContent = '500 left';
+        loadFeed();
+      } catch (err) {
+        errEl.textContent = err.message;
+      }
+    }
+
+    async function deletePost(id) {
+      if (!confirm('Delete this post?')) return;
+      await fetch(`/api/posts/${id}`, { method: 'DELETE', credentials: 'include' });
+      document.getElementById('post-' + id)?.remove();
+    }
+
+    async function toggleLike(postId, btn) {
+      const res = await fetch(`/api/posts/${postId}/like`, { method: 'POST', credentials: 'include' });
+      const data = await res.json();
+      btn.classList.toggle('liked', data.liked);
+      const countEl = btn.querySelector('span');
+      countEl.textContent = parseInt(countEl.textContent) + (data.liked ? 1 : -1);
+    }
+
+    async function logout() {
+      await fetch('/api/auth/logout', { method: 'POST', credentials: 'include' });
+      window.location.href = '/index.html';
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+      document.getElementById('postContent').addEventListener('input', function() {
+        document.getElementById('charCount').textContent = (500 - this.value.length) + ' left';
+      });
+    });
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+    }
+
+    function timeAgo(dateStr) {
+      const diff = (Date.now() - new Date(dateStr)) / 1000;
+      if (diff < 60) return 'just now';
+      if (diff < 3600) return Math.floor(diff / 60) + 'm ago';
+      if (diff < 86400) return Math.floor(diff / 3600) + 'h ago';
+      return Math.floor(diff / 86400) + 'd ago';
+    }
+
+    init();
+  </script>
+</body>
+</html>
